@@ -112,7 +112,7 @@ functional programming in Common Lisp. Inspired by [the infamous
 "Design Patterns" book from Gamma, Helm, Johnson,
 Vlissides](https://www.amazon.com/Design-Patterns-Elements-Reusable-Object-Oriented/dp/0201633612#reader_0201633612),
 and specifically by Chapter 2: "A Case Study: Designing a Document
-Editor", where they take the object-orientied approach to the extreme
+Editor", where they take the object-oriented approach to the extreme
 and represent even a single character as a class instance in the
 "Lexi" document editor, I wanted to try the same approach for
 realizing a DL reasoner. Specifically, the "Undo" history used for
