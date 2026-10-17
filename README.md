@@ -1,6 +1,8 @@
 # MiDeLoRa
 Michael's Description Logic Reasoner Framework 
 
+#### Project Page: [www.michael-wessel.info/thesis.html](https://www.michael-wessel.info/thesis.html#midelora-michael-s-description-logic-reasoner-framework)
+
 ## About
 
 Another piece of Common Lisp & CLIM (Common Lisp Interface Manager)
