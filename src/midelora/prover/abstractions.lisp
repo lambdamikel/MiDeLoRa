@@ -241,6 +241,71 @@ EDGES:              ~A
               (symbol-value slot)))))
 
 
+#+:genera
+(eval-when (:compile-toplevel :load-toplevel :execute)
+
+  ;;; Genera: the Ivory's stack frames hold at most 96 words.  PERFORM nests
+  ;;; the rules of a prover: each rule's :NEGATIVE code (the next rule) is
+  ;;; spliced into the rule's code, inside its bindings, so one function holds
+  ;;; the variables of the whole chain.  The compiler splits big functions,
+  ;;; but it moves only pushes into the split-off functions; a variable that
+  ;;; a split-off function (or a closure) uses and that sits under a
+  ;;; multiple-value group stays in the frame's local block.  Inlined into
+  ;;; PROVER-INIT and PROVER-MAIN, as (MULTIPLE-VALUE-LIST (PROGN ...)), the
+  ;;; whole chain sat under such a group: PROVER-MAIN of ALCHF needed 103
+  ;;; words, and the frame splitting of PROVER-INIT of ALCH failed
+  ;;; (FUNCTION-QUICK-P applied to an external function).
+  ;;;
+  ;;; So DEFINE-PROVER puts the init code and the main code into functions
+  ;;; of their own, PROVER-INIT-BODY-<name>-<language>-<abox> and
+  ;;; PROVER-MAIN-BODY-<name>-<language>-<abox>, which return the code's
+  ;;; values directly.  For the provers listed in *GENERA-CLOSURE-PROVERS*,
+  ;;; PERFORM also passes the :NEGATIVE code as a closure, which gives each
+  ;;; rule a frame of its own (PROVER-MAIN of ALCHF-RPLUS needed 100 words).
+
+  (defparameter *genera-closure-provers*
+    '((abox-sat alchf abox)
+      (abox-sat alchf-rplus abox)
+      (abox-sat alchf-rplus abox1)))
+
+  (defun prover-init-body-name (prover-name language-type abox-type)
+    (intern (format nil "PROVER-INIT-BODY-~A-~A-~A" prover-name language-type abox-type)))
+
+  (defun prover-main-body-name (prover-name language-type abox-type)
+    (intern (format nil "PROVER-MAIN-BODY-~A-~A-~A" prover-name language-type abox-type)))
+
+  (defun genera-main-forms (prover-name main-code)
+    (cond ((member (first main-code) '(:copy :call-next-method))
+           (get-main-code prover-name *language-dispatcher* *abox-dispatcher*))
+          ((eq (first main-code) :inherit-from)
+           (get-main-code prover-name
+                          (make-language (second main-code))
+                          (make-instance (third main-code) :dont-initialize t)))
+          (t main-code)))
+
+  ;;; The main code uses NAME, LANGUAGE, ABOX, LEVEL and the prover's keys,
+  ;;; which the function gets as arguments, and NEXT-ROUND-P of PROVER-MAIN
+  ;;; (read by PERFORM, set by NEXT-ROUND), which is the car of ROUND-BOX in
+  ;;; the function.
+
+  (defun genera-main-function (prover-name language-type abox-type keys main-code)
+    `(defun ,(prover-main-body-name prover-name language-type abox-type)
+            (name language abox level round-box ,@keys)
+       (declare (ignorable name language abox level ,@keys))
+       (future-common-lisp:symbol-macrolet ((next-round-p (car round-box)))
+         ,(if (member (list prover-name language-type abox-type)
+                      *genera-closure-provers* :test #'equal)
+              `(macrolet ((genera-negative-closures-p () t))
+                 ,@(genera-main-forms prover-name main-code))
+            `(progn ,@(genera-main-forms prover-name main-code))))))
+
+  (defun genera-main-call (prover-name language-type abox-type keys)
+    `(let ((round-box (list nil)))
+       (prog1 (multiple-value-list
+               (,(prover-main-body-name prover-name language-type abox-type)
+                name language abox level round-box ,@keys))
+         (setf next-round-p (car round-box))))))
+
 (defmacro define-prover ( ( (prover-name language-type abox-type) &body keylist) &body body)
 
   (when (and keylist (not (eq (first keylist) '&key)))
@@ -294,6 +359,28 @@ EDGES:              ~A
              ;;; INIT 
              ;;;
              
+             ;;; Genera: the init code in a function of its own (see above).
+             ;;; The lexical variables of PROVER-INIT that init code uses are
+             ;;; passed, with the prover's own keys; (RETURN-FROM PROVER-INIT
+             ;;; NIL) in the init code still makes PROVER-INIT return NIL.
+             ;;; The function returns the init code's values.
+
+             #+:genera
+             (defun ,(prover-init-body-name prover-name language-type abox-type)
+                    (name language abox level rollback-to-action next-round-p ,@keys)
+               (declare (ignorable name language abox level rollback-to-action next-round-p ,@keys))
+               (block prover-init
+                 (return-from ,(prover-init-body-name prover-name language-type abox-type)
+                   (progn 
+                     ,@(cond ((member (first init-code) '(:copy :call-next-method))
+                              (get-init-code prover-name *language-dispatcher* *abox-dispatcher*))
+                             ((eq (first init-code) :inherit-from)
+                              (get-init-code prover-name
+                                             (make-language (second init-code))
+                                             (make-instance (third init-code) :dont-initialize t)))
+                             (t init-code)))))
+               :return-from-prover-init)
+
              (defmethod prover-init ((name (eql (quote ,prover-name))) (language ,language-type) (abox ,abox-type)
                                      &key 
                                      
@@ -582,6 +669,7 @@ EDGES:              ~A
                                           
                                           (let ((res
 
+                                                 #-:genera
                                                  (multiple-value-list
                                                   (progn 
 
@@ -593,7 +681,15 @@ EDGES:              ~A
                                                                             (make-language (second init-code))
                                                                             (make-instance (third init-code) :dont-initialize t)))
                                                             
-                                                            (t init-code))))))
+                                                            (t init-code))))
+                                                 #+:genera
+                                                 (let ((values (multiple-value-list
+                                                                (,(prover-init-body-name prover-name language-type abox-type)
+                                                                 name language abox
+                                                                 level rollback-to-action next-round-p ,@keys))))
+                                                   (if (equal values '(:return-from-prover-init))
+                                                       (return-from prover-init nil)
+                                                     values))))
                                             
                                             (when *prover-main-start-time* 
                                               (incf ,(intern (format nil "*TIME-SPEND-IN-PROVER-MAIN-~A-~A*" 
@@ -673,6 +769,9 @@ EDGES:              ~A
                                              (abox ,abox-type))
                      (call-next-method))))
              
+             #+:genera
+             ,(genera-main-function prover-name language-type abox-type keys main-code)
+
              (defmethod prover-main ((name (eql (quote ,prover-name))) (language ,language-type) (abox ,abox-type) 
                                      &key 
                                      (level 0)
@@ -720,6 +819,7 @@ EDGES:              ~A
                          (loop-over-abox-nodes (node abox)
                            (describe-object node t) (terpri) (terpri)))
                        
+                       #-:genera
                        (setf return-value
                              (multiple-value-list
 
@@ -732,8 +832,11 @@ EDGES:              ~A
                                                         (make-language (second main-code))
                                                         (make-instance (third main-code) :dont-initialize t)))                         
                                         (t main-code)))))
+                       #+:genera
+                       (setf return-value
+                             ,(genera-main-call prover-name language-type abox-type keys))
 
-                       finally return (values-list return-value)
+                       finally (return (values-list return-value))
 
                        )))))
            
@@ -772,7 +875,25 @@ EDGES:              ~A
 ;;;
 ;;;
 
-(defmacro perform ( ( expansion-type &rest args &key abox-type language-type &allow-other-keys)  &body body )
+;;; Genera: see *GENERA-CLOSURE-PROVERS*.  DEFINE-PROVER binds
+;;; GENERA-NEGATIVE-CLOSURES-P locally to T around the main code of those
+;;; provers.
+
+#+:genera
+(defmacro genera-negative-closures-p () nil)
+
+#+:genera
+(defun call-continuation (continuation)
+  (funcall continuation))
+
+#+:genera
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun negative-continuation-code (code env)
+    (if (and code (macroexpand-1 '(genera-negative-closures-p) env))
+        `((call-continuation #'(lambda () ,@code)))
+      code)))
+
+(defmacro perform ( ( expansion-type &rest args &key abox-type language-type &allow-other-keys) #+:genera &environment #+:genera env &body body )
   (let ((positive-code
          (rest (assoc :positive body)))
         (negative-code
@@ -795,12 +916,12 @@ EDGES:              ~A
          ,(apply (symbol-function (intern (string-upcase (format nil "get-code-for-~A" expansion-type))))
                  language abox 
                  :positive-code positive-code
-                 :negative-code negative-code
+                 :negative-code #-:genera negative-code #+:genera (negative-continuation-code negative-code env)
                  :after-successful-clash-repair-code after-successful-clash-repair
                  :body-code body
                  args)))))
 
-(defmacro perform! ( ( expansion-type &rest args &key abox-type language-type &allow-other-keys)  &body body )
+(defmacro perform! ( ( expansion-type &rest args &key abox-type language-type &allow-other-keys) #+:genera &environment #+:genera env &body body )
   (let ((positive-code
          (rest (assoc :positive body)))
         (negative-code
@@ -823,7 +944,7 @@ EDGES:              ~A
          ,(apply (symbol-function (intern (string-upcase (format nil "get-code-for-~A!" expansion-type))))
                  language abox 
                  :positive-code positive-code
-                 :negative-code negative-code
+                 :negative-code #-:genera negative-code #+:genera (negative-continuation-code negative-code env)
                  :after-successful-clash-repair-code after-successful-clash-repair
                  :body-code body
                  args)))))

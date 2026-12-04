@@ -1286,7 +1286,7 @@
 ;;;
 ;;;
 
-(defmethod info ((graph simple-graph) &key)
+(defmethod info ((graph simple-graph) &key &allow-other-keys)
   (format nil "Id: ~A Nodes: ~A, Edges: ~A"
           (id graph)
           (no-of-nodes graph)
