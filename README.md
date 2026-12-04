@@ -143,7 +143,7 @@ Enjoy!
 
 ## MiDeLoRa on a Symbolics Lisp Machine (2026)
 
-![MiDeLoRa on Genera 8.3: the example from above, and number restrictions (ALCHN)](pics/midelora-genera-1.png)
+![MiDeLoRa on Genera 8.3: the example from above, number restrictions (ALCHN), and the two queries that the bug fixes below put right](pics/midelora-genera-1.png)
 
 Twenty years later, MiDeLoRa's provers run on a Symbolics Lisp machine: Genera
 8.3 on a Symbolics XL1200, here the
@@ -197,3 +197,29 @@ If your machine isn't called XL1200, or MiDeLoRa lives somewhere else, change
 The port was done with Claude Code (Claude Opus 5.5), which drove the machine
 over the network: typing at the Listener, reading screenshots, and fixing what
 came up.
+
+## Bug Fixes (2026)
+
+Testing the provers on the Lisp machine turned up two bugs in the reasoner
+itself. They are in the original code, so Allegro and LispWorks gave the same
+wrong answers:
+
+- **ALCHN lost the clashes of its at-least rule.** The rule creates the
+  successor of an `(at-least n r)` and puts the qualifications of the node's
+  `all`s on it. A clash found there was registered, but ALCHN then went on to
+  the next round, which starts without clashes; the other provers with number
+  restrictions check `clashes` at this point. So
+  `(sat? (and (at-least 2 r) (all r a) (all r (not a))))` was `T`. With
+  `(at-least 1 r)` the answer was right, because that becomes `(some r top)`,
+  and the some-rule checks. Both ALCHN provers in `prover/alchn-prover.lisp` now
+  check.
+- **The language didn't grow with the queries.** The concept store computes its
+  language, which selects the prover, when it is prepared. `sat?` and
+  `subsumes?` parse the query concept without invalidating the store, to keep
+  the caches, so a query that brought in a new constructor kept the old
+  language. After `(sat? (and c d (some r e) (all r (not e))))` the language
+  was ALCH, and `(sat? (and (some r a) (some r (not a)) (at-most 1 r)))` ran
+  ALCH's prover, which ignores the `at-most`, and said `T`; after a
+  `full-reset` it said `NIL`. `get-language` (`prover/syntax9.lisp`) now
+  recomputes the language when a concept has constructors that the store
+  hasn't seen, and keeps the caches.

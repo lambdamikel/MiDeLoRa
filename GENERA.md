@@ -167,6 +167,11 @@ ALCHI (`prover/alchi-prover.lisp`, commented out in `midelora-sysdcl.lisp`)
 predates the strategy objects: its `:init` binds no strategy, so its or-rule
 calls `select-open-disjunct` with `NIL` and fails on every Lisp.
 
+Testing the provers here also turned up two bugs in the reasoning: ALCHN lost
+the clashes of its at-least rule, and the language (and with it the prover)
+didn't grow when a query brought in number restrictions. The README's "Bug
+Fixes (2026)" section describes them.
+
 ## Memory
 
 Genera's dynamic garbage collector is off by default, and compiling a prover

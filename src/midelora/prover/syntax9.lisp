@@ -2022,8 +2022,21 @@
 
   (prepare (concept-store concept) +dl+)
   
-  (when recompute-p ; wichtig
-    (compute-language (concept-store concept)))
+  (when (or recompute-p ; wichtig
+
+            ;;; A concept parsed with a protected store (sat?, subsumes?, ...)
+            ;;; doesn't invalidate the store, so the language computed when the
+            ;;; store was prepared stays.  If the concept brings constructors
+            ;;; the store hasn't seen yet (e.g., the first AT-MOST), the
+            ;;; language must grow, else the prover of a smaller language runs
+            ;;; (ALCH ignores number restrictions).  Recompute the language,
+            ;;; but keep the caches.
+
+            (set-difference (constructors concept)
+                            (constructors (concept-store concept))))
+
+    (with-concept-store ((concept-store concept))
+      (compute-language (concept-store concept))))
 
   (slot-value (concept-store concept) 'language))
 
