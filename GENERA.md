@@ -167,10 +167,11 @@ ALCHI (`prover/alchi-prover.lisp`, commented out in `midelora-sysdcl.lisp`)
 predates the strategy objects: its `:init` binds no strategy, so its or-rule
 calls `select-open-disjunct` with `NIL` and fails on every Lisp.
 
-Testing the provers here also turned up two bugs in the reasoning: ALCHN lost
-the clashes of its at-least rule, and the language (and with it the prover)
-didn't grow when a query brought in number restrictions. The README's "Bug
-Fixes (2026)" section describes them.
+Testing the provers here also turned up three bugs in the reasoning: ALCHN lost
+the clashes of its at-least rule, the language (and with it the prover) didn't
+grow when a query brought in number restrictions, and qualified number
+restrictions (Q, which MiDeLoRa doesn't implement) went to provers that ignore
+or mistreat them. The README's "Bug Fixes (2026)" section describes them.
 
 ## Memory
 

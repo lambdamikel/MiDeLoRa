@@ -200,7 +200,7 @@ came up.
 
 ## Bug Fixes (2026)
 
-Testing the provers on the Lisp machine turned up two bugs in the reasoner
+Testing the provers on the Lisp machine turned up three bugs in the reasoner
 itself. They are in the original code, so Allegro and LispWorks gave the same
 wrong answers:
 
@@ -223,3 +223,15 @@ wrong answers:
   `full-reset` it said `NIL`. `get-language` (`prover/syntax9.lisp`) now
   recomputes the language when a concept has constructors that the store
   hasn't seen, and keeps the caches.
+- **Qualified number restrictions got in.** MiDeLoRa implements N, but not Q,
+  and the language computation means to stop with "To be implemented" for
+  qualified number restrictions such as `(at-most 1 r c)`. They were tagged
+  `at-least` and `at-most`, though, where it looks for `qualified-at-least` and
+  `qualified-at-most`, so a prover without Q ran:
+  `(sat? (and (some r (and c d)) (some r (and c (not d))) (at-most 1 r c)))`
+  was `T`, because ALCH ignores the `at-most`. The tags are fixed, and the
+  parser now refuses qualified number restrictions with
+  "QUALIFIED-NUMBER-RESTRICTIONS: To be implemented!", so that they don't get
+  into the concept store, whichever prover would run. `(at-least 1 r c)` and
+  `(at-most 0 r c)` are still fine: they are `(some r c)` and
+  `(all r (not c))`.
