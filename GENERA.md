@@ -42,7 +42,11 @@ it compiles a file when the source is newer than its binary.
   them with the Listener's readtable and package. The loader binds ANSI Common
   Lisp's readtable and package.
 - The logical hosts (`MIDELORA`, `NRQL`, `LRACER`, `LUBM`, ...) are translated to
-  directories below `>lispm>midelora>`. Genera merges a logical pathname without
+  directories below MiDeLoRa's, which the loader takes from the pathname it was
+  loaded from (`*load-truename*`), so that MiDeLoRa can be anywhere: in
+  `>lispm>midelora>` after `genera-upload.sh`, in `SYS:CONTRIBUTED;MIDELORA;`
+  after restoring the distribution. The binaries get the machine's type
+  (`compile-file-pathname`: IBIN on Ivory). Genera merges a logical pathname without
   a directory with the default directory, so the loader translates the names
   itself.
 - `si:inhibit-fdefine-warnings` is `:just-warn`: MiDeLoRa defines some

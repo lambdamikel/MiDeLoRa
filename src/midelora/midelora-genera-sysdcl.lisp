@@ -6,27 +6,41 @@
 ;;; lracer/lracer-sysdcl.lisp, and compiles (when the source is newer) and
 ;;; loads the same files in the same order.  CLIM is left out for now.
 ;;;
-;;; Copy MiDeLoRa to XL1200:>lispm>midelora> (genera-upload.sh), then in a
-;;; Lisp Listener:
+;;; Put MiDeLoRa on the machine (the distribution of Symbolics-XL1200-Programs,
+;;; or genera-upload.sh), then in a Lisp Listener:
 ;;;
-;;;   Load File XL1200:>lispm>midelora>midelora-genera-sysdcl.lisp
+;;;   Load File SYS:CONTRIBUTED;MIDELORA;MIDELORA-GENERA-SYSDCL.LISP
 ;;;   (fcl-user::load-midelora :to "prover;abox-queries3")
 ;;;   (in-package :prover)
 ;;;   (sat? (and c d (some r e) (all r (not e))))
 ;;;
-;;; The query provers, nRQL and the tests (abox-queries3 and on) aren't
-;;; ported yet.
-;;; Change *MIDELORA-HOST* and *MIDELORA-DIRECTORY* if the machine has another
-;;; name or MiDeLoRa lives somewhere else.
+;;; (or wherever MiDeLoRa is, e.g. XL1200:>lispm>midelora>).  The loader takes
+;;; MiDeLoRa's directory from its own.  The query provers, nRQL and the tests
+;;; (abox-queries3 and on) aren't ported yet.
 
 (in-package cl-user)
-
-(defparameter *midelora-host* "XL1200")
 
 ;;; ANSI CL-USER (FUTURE-COMMON-LISP-USER): "CL-USER" in a Listener can mean
 ;;; Genera's older COMMON-LISP-USER.
 (defparameter *midelora-package* *package*)
-(defparameter *midelora-directory* ">lispm>midelora>")
+
+;;; MiDeLoRa's directory: the one this file is in.  The binaries get the machine's
+;;; type (IBIN on Ivory, VBIN on Open Genera).
+(defparameter *midelora-directory*
+  (let ((here (or *load-truename* (error "Load this file with Load File."))))
+    (make-pathname :name nil :type nil :version nil :defaults here)))
+
+;;; The type of the source files, as the file system writes it.
+(defparameter *midelora-source-type* (pathname-type *load-truename*))
+
+(defun midelora-subdirectory (names &optional wild)
+  "The directory NAMES (strings) below MiDeLoRa's, with :WILD-INFERIORS when WILD.
+Genera's own case (upper) for the names, which a host's pathnames turn into
+its customary case."
+  (make-pathname :directory (append (pathname-directory *midelora-directory*)
+                                    (mapcar #'string-upcase names)
+                                    (when wild '(:wild-inferiors)))
+                 :name nil :type nil :version nil :defaults *midelora-directory*))
 
 ;;; The logical hosts that midelora-sysdcl.lisp and the code use, each
 ;;; translated to its directory on the machine.
@@ -36,19 +50,19 @@
 ;;; (LUBM:LISPM;LUBM-0-0.TBOX).  The test data hosts LUBM and RESULTS are
 ;;; flat: any directory of theirs translates to their one directory.
 
-(defun define-midelora-host (host subdirectory &optional flat)
+(defun define-midelora-host (host subdirectories &optional flat)
   (fs:set-logical-pathname-host
     host
     :translations
     `((,(concatenate 'string host ":**;*.*.*")
-       ,(concatenate 'string *midelora-host* ":" *midelora-directory*
-		     subdirectory (if flat "" "**>") "*.*.*")))))
+       ,(namestring (make-pathname :name :wild :type :wild :version :wild
+				   :defaults (midelora-subdirectory subdirectories (not flat))))))))
 
 (defparameter *midelora-hosts*
-  '(("MIDELORA" "") ("BASE" "") ("DLMAPS" "")
-    ("NRQL-DEV" "query>") ("NRQL" "query>") ("LRACER" "lracer>")
-    ("DL-TEST" "prover>dl-benchmark-suite>")
-    ("LUBM" "prover>lubm>" :flat) ("RESULTS" "prover>results>" :flat)))
+  '(("MIDELORA" ()) ("BASE" ()) ("DLMAPS" ())
+    ("NRQL-DEV" ("query")) ("NRQL" ("query")) ("LRACER" ("lracer"))
+    ("DL-TEST" ("prover" "dl-benchmark-suite"))
+    ("LUBM" ("prover" "lubm") :flat) ("RESULTS" ("prover" "results") :flat)))
 
 (dolist (host *midelora-hosts*)
   (apply #'define-midelora-host host))
@@ -58,10 +72,24 @@
 merges a logical pathname without a directory with the default directory, so
 the loader translates the names itself."
   (let* ((colon (position #\: name))
-	 (host (assoc (subseq name 0 colon) *midelora-hosts* :test #'string-equal)))
-    (fs:parse-pathname
-      (concatenate 'string *midelora-host* ":" *midelora-directory* (second host)
-		   (substitute #\> #\; (subseq name (1+ colon)))))))
+	 (host (assoc (subseq name 0 colon) *midelora-hosts* :test #'string-equal))
+	 (rest (subseq name (1+ colon))))
+    (let* ((parts (loop for start = 0 then (1+ end)
+			for end = (position #\; rest :start start)
+			collect (subseq rest start end)
+			while end))
+	   (file (car (last parts)))
+	   (dot (position #\. file :from-end t))
+	   (type (and dot (subseq file (1+ dot)))))
+      (make-pathname :directory (pathname-directory
+				  (midelora-subdirectory (append (second host) (butlast parts))))
+		     :name (string-upcase (if dot (subseq file 0 dot) file))
+		     ;; .lisp: the type as the file system writes it
+		     :type (if (and type (not (string-equal type "lisp")))
+			       (string-upcase type)
+			       *midelora-source-type*)
+		     :version :newest
+		     :defaults *midelora-directory*))))
 
 ;;; Many MiDeLoRa generic functions have methods with &KEY and methods with
 ;;; &REST but no &KEY, e.g. REGISTER-CHOICE-POINTS on a list, which applies
@@ -218,7 +246,7 @@ leaves out."
 	  for i from from below (or to most-positive-fixnum)
 	  unless (some #'(lambda (part) (search part name :test #'char-equal)) skip)
 	  do (let* ((source (midelora-physical (concatenate 'string name ".lisp")))
-		    (binary (make-pathname :type "IBIN" :version :newest :defaults source)))
+		    (binary (compile-file-pathname source)))
 	       (format t "~&;;; ~D ~A~%" i name)
 	       (when (or recompile
 			 (not (probe-file binary))

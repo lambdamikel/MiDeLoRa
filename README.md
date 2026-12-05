@@ -177,22 +177,25 @@ To run it:
 
 1. Give Genera a network address and log in at its console with
    `Login Lisp-Machine`, then `Start GC :Ephemeral Yes :Dynamic No`.
-2. On the PC, `src/midelora/genera-upload.sh <address>` copies MiDeLoRa to
-   `>lispm>midelora>`.
+2. Put MiDeLoRa on the machine. Either restore its distribution from
+   [Symbolics-XL1200-Programs](https://github.com/lambdamikel/Symbolics-XL1200-Programs),
+   which puts the sources and the compiled files in `SYS:CONTRIBUTED;MIDELORA;`,
+   or copy the sources from the PC with `src/midelora/genera-upload.sh <address>`,
+   which puts them in `>lispm>midelora>`.
 3. In a Lisp Listener:
    ```
-   Load File XL1200:>lispm>midelora>midelora-genera-sysdcl.lisp
+   Load File SYS:CONTRIBUTED;MIDELORA;MIDELORA-GENERA-SYSDCL.LISP
    (fcl-user::load-midelora :to "prover;abox-queries3")
    (in-package :prover)
    (sat? (and c d (some r e) (all r (not e))))
    ```
-   The first load compiles the files (each prover takes about twenty minutes)
-   and needs more memory than Genera frees without its dynamic garbage
-   collector: when the machine runs out, reboot and load again, and the loader
-   goes on where it stopped.
+   (or `Load File XL1200:>lispm>midelora>midelora-genera-sysdcl.lisp` after
+   `genera-upload.sh`). After `genera-upload.sh`, the first load compiles the
+   files (each prover takes about twenty minutes) and needs more memory than
+   Genera frees without its dynamic garbage collector: when the machine runs
+   out, reboot and load again, and the loader goes on where it stopped.
 
-If your machine isn't called XL1200, or MiDeLoRa lives somewhere else, change
-`*midelora-host*` and `*midelora-directory*` in `midelora-genera-sysdcl.lisp`.
+The loader takes MiDeLoRa's directory from its own, so MiDeLoRa can be anywhere.
 
 The port was done with Claude Code (Claude Opus 5.5), which drove the machine
 over the network: typing at the Listener, reading screenshots, and fixing what
