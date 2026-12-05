@@ -200,9 +200,9 @@ came up.
 
 ## Bug Fixes (2026)
 
-Testing the provers on the Lisp machine turned up three bugs in the reasoner
-itself. They are in the original code, so Allegro and LispWorks gave the same
-wrong answers:
+Testing the provers on the Lisp machine, and DLMAPS, which contains them,
+turned up four bugs in the reasoner itself. They are in the original code, so
+Allegro and LispWorks behave the same:
 
 - **ALCHN lost the clashes of its at-least rule.** The rule creates the
   successor of an `(at-least n r)` and puts the qualifications of the node's
@@ -235,3 +235,11 @@ wrong answers:
   into the concept store, whichever prover would run. `(at-least 1 r c)` and
   `(at-most 0 r c)` are still fine: they are `(some r c)` and
   `(all r (not c))`.
+- **A changed ABox stayed "ready for retrieval".** Retrieval prepares the ABox
+  once (`prepare-abox-for-querying-and-sat-p`, `prover/abox-queries3.lisp`) and
+  then skips that while `ready-for-retrieval` is set. A new assertion resets
+  the ABox's `prepared-p` and its satisfiability (`reset-sat-status`,
+  `prover/abox9.lisp`), but not that flag, so the next retrieval ran on an
+  unprepared ABox and stopped with "ABox ... is not prepared!". In DLMAPS this
+  happened when Close Roles, which adds number restrictions to every map
+  object, came after a query. `reset-sat-status` now clears the flag too.
